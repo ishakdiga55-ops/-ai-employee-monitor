@@ -78,12 +78,6 @@
       border: 1px solid var(--border); border-radius: 12px;
       padding: 14px; overflow-x: auto; color: #8be9fd; font-size: 0.86rem;
     }
-    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    a.btn-link {
-      text-decoration: none; background: #263649; color: var(--text);
-      padding: 10px 16px; border-radius: 10px; font-size: 0.9rem; font-weight: 600;
-    }
-    a.btn-link.primary { background: var(--blue); }
     footer { text-align: center; color: var(--muted); font-size: 0.82rem; padding: 20px; border-top: 1px solid var(--border); }
   </style>
 </head>
@@ -102,7 +96,6 @@
 </header>
 
 <main>
-  <!-- قسم المعاينة التفاعلية -->
   <section class="card">
     <h2 style="margin-bottom:10px; font-size:1.2rem;">📺 معاينة تفاعلية مباشرة للنظام (محاكاة HUD)</h2>
     <div class="demo-wrap">
@@ -115,19 +108,19 @@
       <button id="phoneBtn" class="secondary">محاكاة استخدام هاتف</button>
       <label class="btn" for="videoInput">🎬 رفع فيديو للمعاينة</label>
       <input id="videoInput" type="file" accept="video/*" />
-      <button id="camBtn" class="secondary">📷 تشغيل الكاميرا</button>
+      <button id="camBtn" class="secondary">📷 تشغيل الكاميرا الأمامية (نحو المكتب)</button>
+      <button id="switchCamBtn" class="secondary">🔄 تبديل الكاميرا</button>
     </div>
 
     <div class="stats">
-      <div class="stat"><b id="statWorking" style="color:var(--green)">3</b><span>يعمل (WORKING)</span></div>
-      <div class="stat"><b id="statAbsent" style="color:var(--red)">2</b><span>غائب (ABSENT)</span></div>
+      <div class="stat"><b id="statWorking" style="color:var(--green)">4</b><span>يعمل (WORKING)</span></div>
+      <div class="stat"><b id="statAbsent" style="color:var(--red)">1</b><span>غائب (ABSENT)</span></div>
       <div class="stat"><b id="statPhone" style="color:var(--amber)">1</b><span>استخدام الهاتف</span></div>
-      <div class="stat"><b id="statTime" style="color:#7cc0ff">008.9s</b><span>زمن التشغيل</span></div>
+      <div class="stat"><b id="statTime" style="color:#7cc0ff">000.0s</b><span>زمن التشغيل</span></div>
     </div>
-    <video id="videoEl" playsinline muted style="display:none;"></video>
+    <video id="videoEl" playsinline muted autoplay style="display:none;"></video>
   </section>
 
-  <!-- المميزات -->
   <section class="card">
     <h2 style="margin-bottom:12px; font-size:1.2rem;">✨ المميزات</h2>
     <div class="features">
@@ -149,27 +142,6 @@
       </div>
     </div>
   </section>
-
-  <!-- التشغيل -->
-  <section class="card">
-    <h2 style="margin-bottom:10px; font-size:1.2rem;">⚙️ التشغيل المحلي أو أونلاين</h2>
-    <pre>git clone https://github.com/YOUR_USERNAME/ai-employee-monitor.git
-cd ai-employee-monitor
-pip install -r requirements.txt
-
-# رسم مناطق المكاتب
-python tools/setup_zones.py --source office.mp4 --desks 6
-
-# تشغيل النظام بالفيديو
-python main.py --source office.mp4 --out runs/output.mp4 --show
-
-# أو تشغيل واجهة الويب Streamlit
-streamlit run app.py</pre>
-    <div class="links">
-      <a class="btn-link primary" href="https://streamlit.io/cloud" target="_blank">🚀 نشر تطبيق Python على Streamlit Cloud</a>
-      <a class="btn-link" href="https://huggingface.co/spaces" target="_blank">🤗 نشره على Hugging Face Spaces</a>
-    </div>
-  </section>
 </main>
 
 <footer>AI Employee Monitoring System — GitHub Pages Demo</footer>
@@ -185,6 +157,11 @@ let usingVideo = false;
 let startTime = performance.now();
 let phoneActive = true;
 let absentDesk = 3;
+let currentStream = null;
+
+// environment = الكاميرا الأمامية (الموجهة نحو المكتب/المشهد)
+// user = كاميرا السلفي (المواجهة للمستخدم)
+let facingMode = "environment";
 
 const desks = [
   { id: 1, name: "ID 1", x: 150, y: 150, w: 130, h: 210, state: "WORKING", color: "#2ee66b" },
@@ -201,12 +178,8 @@ function drawBackground() {
   g.addColorStop(1, "#121922");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // أرضية المكتب
   ctx.fillStyle = "#17212d";
   ctx.fillRect(0, 260, canvas.width, 280);
-
-  // طاولات
   ctx.fillStyle = "#253447";
   ctx.fillRect(120, 210, 190, 60);
   ctx.fillRect(430, 230, 190, 60);
@@ -240,25 +213,29 @@ function drawFrame() {
   const elapsed = ((now - startTime) / 1000);
 
   if (usingVideo && videoEl.readyState >= 2) {
-    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    // إذا كانت كاميرا السلفي (user) نعكس الصورة، أما الكاميرا الأمامية للمكتب (environment) فلا نعكسها
+    if (facingMode === "user" && videoEl.srcObject) {
+      ctx.save();
+      ctx.scale(-1, 1);
+      ctx.drawImage(videoEl, -canvas.width, 0, canvas.width, canvas.height);
+      ctx.restore();
+    } else {
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    }
+    ctx.fillStyle = "rgba(0,0,0,0.15)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   } else {
     drawBackground();
   }
 
-  // إعادة حساب الحالات
   desks.forEach(d => {
     if (d.id === absentDesk) d.state = "ABSENT";
     else if (d.id === 5 && phoneActive) d.state = "PHONE_USAGE";
     else d.state = "WORKING";
 
-    if (d.state === "WORKING") d.color = "#2ee66b";
-    else if (d.state === "ABSENT") d.color = "#ff3b4e";
-    else d.color = "#ff3b4e";
+    d.color = d.state === "WORKING" ? "#2ee66b" : "#ff3b4e";
   });
 
-  // رسم المربعات والأشخاص
   desks.forEach(d => {
     if (d.state !== "ABSENT") {
       drawPerson(d.x + d.w / 2, d.y + d.h / 2 - 10, d.color, d.state === "PHONE_USAGE");
@@ -267,7 +244,6 @@ function drawFrame() {
     ctx.lineWidth = d.state === "WORKING" ? 3 : 2;
     ctx.strokeRect(d.x, d.y, d.w, d.h);
 
-    // شريط العنوان
     ctx.fillStyle = d.color;
     ctx.fillRect(d.x, d.y - 22, 155, 22);
     ctx.fillStyle = "#fff";
@@ -276,7 +252,6 @@ function drawFrame() {
     ctx.fillText(`${d.name} - ${d.state}`, d.x + 6, d.y - 7);
   });
 
-  // HUD يسار أعلى
   ctx.fillStyle = "rgba(10, 15, 22, 0.82)";
   ctx.fillRect(14, 14, 220, 188);
   ctx.strokeStyle = "#2a3b4f";
@@ -299,7 +274,6 @@ function drawFrame() {
     ctx.beginPath();
     ctx.arc(28, y - 4, 4, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillText(`${d.name} - ${d.state}`, 40, y);
     y += 19;
   });
@@ -307,7 +281,6 @@ function drawFrame() {
   ctx.fillStyle = "#eaf2ff";
   ctx.fillText(`Working: ${workingCount}  Alerts: ${alertCount}`, 24, 192);
 
-  // تحديث الإحصائيات
   document.getElementById("statWorking").textContent = workingCount;
   document.getElementById("statAbsent").textContent = desks.filter(d => d.state === "ABSENT").length;
   document.getElementById("statPhone").textContent = desks.filter(d => d.state === "PHONE_USAGE").length;
@@ -334,8 +307,10 @@ document.getElementById("phoneBtn").onclick = () => {
 };
 
 document.getElementById("videoInput").addEventListener("change", (e) => {
+  stopCameraStream();
   const file = e.target.files[0];
   if (!file) return;
+  videoEl.srcObject = null;
   videoEl.src = URL.createObjectURL(file);
   videoEl.style.display = "block";
   videoEl.play();
@@ -343,16 +318,60 @@ document.getElementById("videoInput").addEventListener("change", (e) => {
   startTime = performance.now();
 });
 
-document.getElementById("camBtn").onclick = async () => {
+function stopCameraStream() {
+  if (currentStream) {
+    currentStream.getTracks().forEach(t => t.stop());
+    currentStream = null;
+  }
+}
+
+async function startCamera(mode) {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    videoEl.srcObject = stream;
-    videoEl.play();
+    stopCameraStream();
+    facingMode = mode;
+
+    // نحاول اختيار الكاميرا الأمامية (الخلفية للمكتب) أولاً
+    try {
+      currentStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { exact: mode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+    } catch (e1) {
+      // إذا لم يدعم الجهاز exact نستخدم ideal
+      currentStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: mode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+    }
+
+    videoEl.src = "";
+    videoEl.srcObject = currentStream;
+    videoEl.style.display = "block";
+    await videoEl.play();
     usingVideo = true;
     startTime = performance.now();
   } catch (err) {
-    alert("تعذر الوصول إلى الكاميرا. تأكد من السماح للمتصفح باستخدامها.");
+    alert("تعذر فتح الكاميرا المطلوبة. تأكد من إعطاء الإذن للمتصفح.");
   }
+}
+
+// تشغيل الكاميرا الأمامية نحو المكتب (environment) وليس السلفي
+document.getElementById("camBtn").onclick = () => {
+  startCamera("environment");
+};
+
+// زر التبديل اليدوي بين الأمامية (المكتب) والسلفي
+document.getElementById("switchCamBtn").onclick = () => {
+  const nextMode = facingMode === "environment" ? "user" : "environment";
+  startCamera(nextMode);
 };
 </script>
 </body>
