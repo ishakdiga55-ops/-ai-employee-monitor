@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام مراقبة الموظفين بالذكاء الاصطناعي | YOLOv8 + OpenCV</title>
+  <style>
+    :root {
+      --bg: #0b1017;
+      --card: #121a24;
+      --border: #223043;
+      --text: #eaf2ff;
+      --muted: #9db0c9;
+      --green: #2ee66b;
+      --red: #ff3b4e;
+      --amber: #ffb020;
+      --blue: #2f81f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      background: radial-gradient(circle at top, #142235 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.7;
+      min-height: 100vh;
+    }
+    header {
+      padding: 28px 18px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 23, 0.85);
+      backdrop-filter: blur(8px);
+    }
+    header h1 { font-size: 1.55rem; color: #4da3ff; margin-bottom: 8px; }
+    header p { color: var(--muted); font-size: 0.95rem; max-width: 760px; margin: auto; }
+    .badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+    .badge {
+      font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card); color: var(--muted);
+    }
+    main { max-width: 1050px; margin: 0 auto; padding: 20px 14px 60px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; margin-bottom: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+    .demo-wrap { position: relative; border-radius: 14px; overflow: hidden; background: #070b10; border: 1px solid var(--border); }
+    canvas { width: 100%; display: block; height: auto; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    button, label.btn {
+      cursor: pointer; border: none; border-radius: 10px; padding: 10px 16px;
+      font-weight: 600; font-size: 0.9rem; color: #fff; background: var(--blue);
+      transition: 0.2s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover, label.btn:hover { filter: brightness(1.15); }
+    button.secondary { background: #263649; color: var(--text); }
+    button.green { background: #1f9d55; }
+    input[type="file"] { display: none; }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px; margin-top: 14px;
+    }
+    .stat {
+      background: #0e151f; border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; text-align: center;
+    }
+    .stat b { display: block; font-size: 1.35rem; }
+    .stat span { font-size: 0.82rem; color: var(--muted); }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .feature {
+      background: #0e151f; border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .feature h3 { font-size: 0.98rem; margin-bottom: 6px; color: #7cc0ff; }
+    .feature p { font-size: 0.88rem; color: var(--muted); }
+    pre {
+      direction: ltr; text-align: left; background: #070b10;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; overflow-x: auto; color: #8be9fd; font-size: 0.86rem;
+    }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    a.btn-link {
+      text-decoration: none; background: #263649; color: var(--text);
+      padding: 10px 16px; border-radius: 10px; font-size: 0.9rem; font-weight: 600;
+    }
+    a.btn-link.primary { background: var(--blue); }
+    footer { text-align: center; color: var(--muted); font-size: 0.82rem; padding: 20px; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>نظام مراقبة الموظفين بالذكاء الاصطناعي 🧠👨‍💻</h1>
+  <p>نظام رؤية حاسوبية لإدارة الموظفين في الوقت الحقيقي باستخدام Python + YOLOv8 + OpenCV بدون التعرف على الوجه.</p>
+  <div class="badges">
+    <span class="badge">YOLOv8</span>
+    <span class="badge">OpenCV</span>
+    <span class="badge">ByteTrack</span>
+    <span class="badge">Streamlit</span>
+    <span class="badge">No Face Recognition</span>
+  </div>
+</header>
+
+<main>
+  <!-- قسم المعاينة التفاعلية -->
+  <section class="card">
+    <h2 style="margin-bottom:10px; font-size:1.2rem;">📺 معاينة تفاعلية مباشرة للنظام (محاكاة HUD)</h2>
+    <div class="demo-wrap">
+      <canvas id="monitorCanvas" width="960" height="540"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="toggleBtn" class="green">⏸ إيقاف المحاكاة</button>
+      <button id="absentBtn" class="secondary">محاكاة موظف غائب</button>
+      <button id="phoneBtn" class="secondary">محاكاة استخدام هاتف</button>
+      <label class="btn" for="videoInput">🎬 رفع فيديو للمعاينة</label>
+      <input id="videoInput" type="file" accept="video/*" />
+      <button id="camBtn" class="secondary">📷 تشغيل الكاميرا</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="statWorking" style="color:var(--green)">3</b><span>يعمل (WORKING)</span></div>
+      <div class="stat"><b id="statAbsent" style="color:var(--red)">2</b><span>غائب (ABSENT)</span></div>
+      <div class="stat"><b id="statPhone" style="color:var(--amber)">1</b><span>استخدام الهاتف</span></div>
+      <div class="stat"><b id="statTime" style="color:#7cc0ff">008.9s</b><span>زمن التشغيل</span></div>
+    </div>
+    <video id="videoEl" playsinline muted style="display:none;"></video>
+  </section>
+
+  <!-- المميزات -->
+  <section class="card">
+    <h2 style="margin-bottom:12px; font-size:1.2rem;">✨ المميزات</h2>
+    <div class="features">
+      <div class="feature">
+        <h3>🎯 تتبع الأشخاص والهواتف</h3>
+        <p>اكتشاف وتتبع دقيق عبر YOLOv8 مع ByteTrack دون الحاجة للتعرف على الوجه.</p>
+      </div>
+      <div class="feature">
+        <h3>🪑 ربط الموظف بالمكتب</h3>
+        <p>تحديد مناطق المكاتب (Desk Zones) وربط كل شخص تلقائياً بمقعده.</p>
+      </div>
+      <div class="feature">
+        <h3>🧠 آلة الحالة الذكية</h3>
+        <p>تصنيف فوري: <span style="color:var(--green)">WORKING</span> / <span style="color:var(--red)">ABSENT</span> / <span style="color:var(--amber)">PHONE_USAGE</span>.</p>
+      </div>
+      <div class="feature">
+        <h3>📊 لوحة HUD إحصائية</h3>
+        <p>عرض مباشر لحالة كل موظف مع عدادات التنبيهات وزمن التشغيل.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- التشغيل -->
+  <section class="card">
+    <h2 style="margin-bottom:10px; font-size:1.2rem;">⚙️ التشغيل المحلي أو أونلاين</h2>
+    <pre>git clone https://github.com/YOUR_USERNAME/ai-employee-monitor.git
+cd ai-employee-monitor
+pip install -r requirements.txt
+
+# رسم مناطق المكاتب
+python tools/setup_zones.py --source office.mp4 --desks 6
+
+# تشغيل النظام بالفيديو
+python main.py --source office.mp4 --out runs/output.mp4 --show
+
+# أو تشغيل واجهة الويب Streamlit
+streamlit run app.py</pre>
+    <div class="links">
+      <a class="btn-link primary" href="https://streamlit.io/cloud" target="_blank">🚀 نشر تطبيق Python على Streamlit Cloud</a>
+      <a class="btn-link" href="https://huggingface.co/spaces" target="_blank">🤗 نشره على Hugging Face Spaces</a>
+    </div>
+  </section>
+</main>
+
+<footer>AI Employee Monitoring System — GitHub Pages Demo</footer>
+
+<script>
+const canvas = document.getElementById("monitorCanvas");
+const ctx = canvas.getContext("2d");
+const videoEl = document.getElementById("videoEl");
+const toggleBtn = document.getElementById("toggleBtn");
+
+let running = true;
+let usingVideo = false;
+let startTime = performance.now();
+let phoneActive = true;
+let absentDesk = 3;
+
+const desks = [
+  { id: 1, name: "ID 1", x: 150, y: 150, w: 130, h: 210, state: "WORKING", color: "#2ee66b" },
+  { id: 2, name: "ID 2", x: 310, y: 125, w: 130, h: 190, state: "WORKING", color: "#2ee66b" },
+  { id: 3, name: "ID 3", x: 480, y: 170, w: 130, h: 210, state: "ABSENT",  color: "#ff3b4e" },
+  { id: 4, name: "ID 4", x: 630, y: 210, w: 140, h: 190, state: "WORKING", color: "#2ee66b" },
+  { id: 5, name: "ID 5", x: 710, y: 320, w: 140, h: 170, state: "PHONE_USAGE", color: "#ff3b4e" },
+  { id: 6, name: "ID 6", x: 170, y: 350, w: 140, h: 175, state: "WORKING", color: "#2ee66b" }
+];
+
+function drawBackground() {
+  const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  g.addColorStop(0, "#1c2836");
+  g.addColorStop(1, "#121922");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // أرضية المكتب
+  ctx.fillStyle = "#17212d";
+  ctx.fillRect(0, 260, canvas.width, 280);
+
+  // طاولات
+  ctx.fillStyle = "#253447";
+  ctx.fillRect(120, 210, 190, 60);
+  ctx.fillRect(430, 230, 190, 60);
+  ctx.fillRect(680, 350, 180, 50);
+  ctx.fillRect(140, 390, 180, 50);
+}
+
+function drawPerson(cx, cy, color, phone) {
+  ctx.fillStyle = "#33475e";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 38, 26, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#d7a77a";
+  ctx.beginPath();
+  ctx.arc(cx, cy - 12, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (phone) {
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx + 8, cy - 8, 16, 24);
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "11px sans-serif";
+    ctx.fillText("PHONE", cx + 2, cy - 14);
+  }
+}
+
+function drawFrame() {
+  const now = performance.now();
+  const elapsed = ((now - startTime) / 1000);
+
+  if (usingVideo && videoEl.readyState >= 2) {
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else {
+    drawBackground();
+  }
+
+  // إعادة حساب الحالات
+  desks.forEach(d => {
+    if (d.id === absentDesk) d.state = "ABSENT";
+    else if (d.id === 5 && phoneActive) d.state = "PHONE_USAGE";
+    else d.state = "WORKING";
+
+    if (d.state === "WORKING") d.color = "#2ee66b";
+    else if (d.state === "ABSENT") d.color = "#ff3b4e";
+    else d.color = "#ff3b4e";
+  });
+
+  // رسم المربعات والأشخاص
+  desks.forEach(d => {
+    if (d.state !== "ABSENT") {
+      drawPerson(d.x + d.w / 2, d.y + d.h / 2 - 10, d.color, d.state === "PHONE_USAGE");
+    }
+    ctx.strokeStyle = d.color;
+    ctx.lineWidth = d.state === "WORKING" ? 3 : 2;
+    ctx.strokeRect(d.x, d.y, d.w, d.h);
+
+    // شريط العنوان
+    ctx.fillStyle = d.color;
+    ctx.fillRect(d.x, d.y - 22, 155, 22);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`${d.name} - ${d.state}`, d.x + 6, d.y - 7);
+  });
+
+  // HUD يسار أعلى
+  ctx.fillStyle = "rgba(10, 15, 22, 0.82)";
+  ctx.fillRect(14, 14, 220, 188);
+  ctx.strokeStyle = "#2a3b4f";
+  ctx.strokeRect(14, 14, 220, 188);
+
+  ctx.fillStyle = "#eaf2ff";
+  ctx.font = "bold 12px sans-serif";
+  ctx.fillText("AI EMPLOYEE MONITORING", 24, 34);
+
+  ctx.fillStyle = "#9db0c9";
+  ctx.font = "11px monospace";
+  ctx.fillText(`t = ${elapsed.toFixed(1).padStart(6, "0")}s`, 24, 52);
+
+  let y = 74;
+  let workingCount = 0, alertCount = 0;
+  desks.forEach(d => {
+    if (d.state === "WORKING") workingCount++; else alertCount++;
+    const c = d.state === "WORKING" ? "#2ee66b" : "#ff3b4e";
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(28, y - 4, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillText(`${d.name} - ${d.state}`, 40, y);
+    y += 19;
+  });
+
+  ctx.fillStyle = "#eaf2ff";
+  ctx.fillText(`Working: ${workingCount}  Alerts: ${alertCount}`, 24, 192);
+
+  // تحديث الإحصائيات
+  document.getElementById("statWorking").textContent = workingCount;
+  document.getElementById("statAbsent").textContent = desks.filter(d => d.state === "ABSENT").length;
+  document.getElementById("statPhone").textContent = desks.filter(d => d.state === "PHONE_USAGE").length;
+  document.getElementById("statTime").textContent = elapsed.toFixed(1).padStart(6, "0") + "s";
+}
+
+function loop() {
+  if (running) drawFrame();
+  requestAnimationFrame(loop);
+}
+loop();
+
+toggleBtn.onclick = () => {
+  running = !running;
+  toggleBtn.textContent = running ? "⏸ إيقاف المحاكاة" : "▶ تشغيل المحاكاة";
+};
+
+document.getElementById("absentBtn").onclick = () => {
+  absentDesk = absentDesk === 3 ? 2 : 3;
+};
+
+document.getElementById("phoneBtn").onclick = () => {
+  phoneActive = !phoneActive;
+};
+
+document.getElementById("videoInput").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  videoEl.src = URL.createObjectURL(file);
+  videoEl.style.display = "block";
+  videoEl.play();
+  usingVideo = true;
+  startTime = performance.now();
+});
+
+document.getElementById("camBtn").onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    videoEl.srcObject = stream;
+    videoEl.play();
+    usingVideo = true;
+    startTime = performance.now();
+  } catch (err) {
+    alert("تعذر الوصول إلى الكاميرا. تأكد من السماح للمتصفح باستخدامها.");
+  }
+};
+</script>
+</body>
+</html>
