@@ -1,154 +1,93 @@
-import os
-import tempfile
-import time
 import cv2
+import numpy as np
 import streamlit as st
 import yaml
-import numpy as np
+from streamlit_webrtc import webrtc_streamer, VideoProcessorBase, RTCConfiguration
 
-from src.zones import load_zones
+from src.zones import load_zones, box_iou
 from src.tracker import YoloTracker
 from src.state_machine import StateMachine
 from src.draw import draw_zone_status, draw_hud
 
+st.set_page_config(page_title="AI Live Camera Monitor", layout="wide")
+st.title("📷 AI Employee Monitoring — كاميرا مباشرة مستمرة (YOLOv8)")
 
-st.set_page_config(page_title="AI Employee Monitor", layout="wide", initial_sidebar_state="expanded")
-st.title("🧠 AI Employee Monitoring System (YOLO + OpenCV)")
-st.caption("ارفع صورة/فيديو أو التقط صورة بكاميرا الهاتف للكشف الحقيقي عن الحالات: WORKING / ABSENT / PHONE_USAGE")
-
-# تحميل الإعدادات
 with open("config.yaml", "r", encoding="utf-8") as f:
     config = yaml.safe_load(f)
 
-# تحميل النموذج وآلة الحالة مرة واحدة
-@st.cache_resource(show_spinner="⏳ جاري تحميل نموذج YOLOv8...")
-def load_engine():
-    zones = load_zones(config)
-    tracker = YoloTracker(config)
-    sm = StateMachine(zones, config)
-    return tracker, sm
+@st.cache_resource(show_spinner="⏳ تحميل نموذج YOLOv8...")
+def load_tracker():
+    return YoloTracker(config)
 
-tracker, sm = load_engine()
+tracker = load_tracker()
 
 mode = st.radio(
-    "اختر طريقة الإدخال:",
-    ["📸 التقاط صورة بالكاميرا", "🎬 رفع فيديو", "🖼️ رفع صورة"],
-    horizontal=True,
+    "وضع التشغيل:",
+    ["🎯 تتبع حر تلقائي (مناسب لأي كاميرا/مكان)", "🏢 مكاتب ثابتة (6 ID)"],
+    horizontal=True
+)
+office_mode = mode.startswith("🏢")
+
+RTC_CONFIG = RTCConfiguration(
+    {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
 )
 
-show_phone_box = bool(config["display"].get("show_phone_box", True))
-show_hud = bool(config["display"].get("show_hud", True))
+class LiveYoloProcessor(VideoProcessorBase):
+    def __init__(self):
+        self.person_cls = int(config["classes"]["person"])
+        self.phone_cls = int(config["classes"]["cell_phone"])
+        self.state_machine = StateMachine(load_zones(config), config) if office_mode else None
+        self.phone_since = {}
 
+    def recv(self, frame):
+        img = frame.to_ndarray(format="bgr24")
+        h, w = img.shape[:2]
+        dets = tracker.track(img)
 
-def process_frame(frame_bgr, elapsed=0.0):
-    dets = tracker.track(frame_bgr)
-    statuses = sm.update(dets, frame_w=frame_bgr.shape[1], frame_h=frame_bgr.shape[0])
-    for s in statuses:
-        draw_zone_status(frame_bgr, s, show_phone_box=show_phone_box)
-    if show_hud:
-        draw_hud(frame_bgr, statuses, elapsed)
-    return frame_bgr, statuses
+        persons = [d for d in dets if d.cls_id == self.person_cls]
+        phones = [d for d in dets if d.cls_id == self.phone_cls]
 
+        if office_mode and self.state_machine is not None:
+            statuses = self.state_machine.update(dets, frame_w=w, frame_h=h)
+            for s in statuses:
+                draw_zone_status(img, s, show_phone_box=True)
+            draw_hud(img, statuses, 0.0)
+        else:
+            # تتبع حر تلقائي
+            persons.sort(key=lambda d: d.box[0])
+            for idx, p in enumerate(persons[:8]):
+                name = f"ID {idx+1}"
+                px1, py1, px2, py2 = map(int, p.box)
 
-# 1) التقاط صورة بكاميرا الهاتف
-if mode == "📸 التقاط صورة بالكاميرا":
-    img_file = st.camera_input("وجّه الكاميرا نحو المكتب ثم اضغط تصوير")
-    if img_file is not None:
-        file_bytes = np.asarray(bytearray(img_file.read()), dtype=np.uint8)
-        frame = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+                matched_phone = None
+                for ph in phones:
+                    pcx = (ph.box[0] + ph.box[2]) / 2
+                    pcy = (ph.box[1] + ph.box[3]) / 2
+                    if px1 - 20 <= pcx <= px2 + 20 and py1 <= pcy <= py2:
+                        matched_phone = ph
+                        break
 
-        with st.spinner("🔍 جاري تحليل الصورة بـ YOLOv8..."):
-            annotated, statuses = process_frame(frame)
+                color = (60, 220, 60)
+                label = f"{name} - WORKING"
+                if matched_phone:
+                    color = (0, 180, 255)
+                    label = f"{name} - PHONE_USAGE"
+                    fx1, fy1, fx2, fy2 = map(int, matched_phone.box)
+                    cv2.rectangle(img, (fx1, fy1), (fx2, fy2), (255, 235, 0), 2)
 
-        st.image(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB), channels="RGB", use_container_width=True)
-        st.subheader("📊 حالة الموظفين")
-        st.table([{"المعرف": s.name, "الحالة": s.state.value} for s in statuses])
+                cv2.rectangle(img, (px1, py1), (px2, py2), color, 2)
+                cv2.putText(img, label, (px1, max(py1 - 8, 18)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
 
-# 2) رفع صورة
-elif mode == "🖼️ رفع صورة":
-    img_file = st.file_uploader("اختر صورة (JPG / PNG)", type=["jpg", "jpeg", "png"])
-    if img_file is not None:
-        file_bytes = np.asarray(bytearray(img_file.read()), dtype=np.uint8)
-        frame = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+        return frame.from_ndarray(img, format="bgr24")
 
-        with st.spinner("🔍 جاري تحليل الصورة..."):
-            annotated, statuses = process_frame(frame)
+st.markdown("### 🎥 البث المباشر للكاميرا + التحليل الفوري")
+webrtc_streamer(
+    key="live-yolo-monitor",
+    mode=st.checkbox("تشغيل البث المباشر", value=True) if False else "sendrecv",
+    video_processor_factory=LiveYoloProcessor,
+    rtc_configuration=RTC_CONFIG,
+    media_stream_constraints={"video": True, "audio": False},
+)
 
-        st.image(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB), channels="RGB", use_container_width=True)
-        st.subheader("📊 حالة الموظفين")
-        st.table([{"المعرف": s.name, "الحالة": s.state.value} for s in statuses])
-
-# 3) رفع فيديو
-else:
-    video_file = st.file_uploader("اختر فيديو (MP4 / AVI / MOV)", type=["mp4", "avi", "mov"])
-    if video_file is not None:
-        tmp_path = None
-        try:
-            tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-            tfile.write(video_file.read())
-            tfile.close()
-            tmp_path = tfile.name
-
-            cap = cv2.VideoCapture(tmp_path)
-            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-            fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-            w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-
-            out_path = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4").name
-            writer = cv2.VideoWriter(
-                out_path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h)
-            )
-
-            frame_placeholder = st.empty()
-            progress = st.progress(0)
-            status_box = st.empty()
-
-            frame_idx = 0
-            start = time.time()
-            # معالجة كل ثاني إطار للسرعة على السيرفر المجاني
-            step = 2
-
-            while cap.isOpened():
-                ret, frame = cap.read()
-                if not ret:
-                    break
-
-                if frame_idx % step == 0:
-                    elapsed = frame_idx / fps
-                    annotated, statuses = process_frame(frame, elapsed=elapsed)
-                    writer.write(annotated)
-
-                    if frame_idx % (step * 5) == 0:
-                        frame_placeholder.image(
-                            cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB),
-                            channels="RGB",
-                            use_container_width=True,
-                        )
-                        status_box.table(
-                            [{"المعرف": s.name, "الحالة": s.state.value} for s in statuses]
-                        )
-                        if total_frames > 0:
-                            progress.progress(min(frame_idx / total_frames, 1.0))
-
-                frame_idx += 1
-
-            cap.release()
-            writer.release()
-            progress.progress(1.0)
-            st.success(f"✅ تم التحليل بنجاح في {time.time() - start:.1f} ثانية")
-
-            with open(out_path, "rb") as vf:
-                st.download_button(
-                    "⬇️ تحميل الفيديو بعد التحليل",
-                    vf.read(),
-                    file_name="annotated_output.mp4",
-                    mime="video/mp4",
-                )
-
-            if tmp_path and os.path.exists(tmp_path):
-                os.unlink(tmp_path)
-            if os.path.exists(out_path):
-                os.unlink(out_path)
-        except Exception as e:
-            st.error(f"حدث خطأ أثناء معالجة الفيديو: {e}")
+st.info("💡 إذا لم تعمل الكاميرا المباشرة على شبكة هاتف ضعيفة، استخدم صفحة GitHub Pages (`index.html`) لأنها تشغل الذكاء الاصطناعي مباشرة داخل المتصفح بدون سيرفر.")
