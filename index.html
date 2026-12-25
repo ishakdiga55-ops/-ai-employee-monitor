@@ -3,86 +3,82 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>نظام مراقبة الموظفين بالذكاء الاصطناعي | Live Camera AI</title>
+  <title>كاميرا مراقبة مستمرة بالذكاء الاصطناعي | Live AI Monitor</title>
 
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 
   <style>
     :root {
-      --bg: #0b1017; --card: #121a24; --border: #223043;
-      --text: #eaf2ff; --muted: #9db0c9;
-      --green: #2ee66b; --red: #ff3b4e; --amber: #ffb020; --blue: #2f81f7;
+      --bg:#0b1017; --card:#121a24; --border:#223043;
+      --text:#eaf2ff; --muted:#9db0c9;
+      --green:#2ee66b; --red:#ff3b4e; --amber:#ffb020; --blue:#2f81f7;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: "Segoe UI", Tahoma, sans-serif;
-      background: radial-gradient(circle at top, #142235 0%, var(--bg) 55%);
-      color: var(--text); line-height: 1.6; min-height: 100vh;
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{
+      font-family:"Segoe UI",Tahoma,sans-serif;
+      background:radial-gradient(circle at top,#142235 0%,var(--bg) 55%);
+      color:var(--text);min-height:100vh;line-height:1.6;
     }
-    header {
-      padding: 18px 14px; text-align: center; border-bottom: 1px solid var(--border);
-      background: rgba(11, 16, 23, 0.9); position: sticky; top: 0; z-index: 10;
+    header{
+      padding:16px 12px;text-align:center;border-bottom:1px solid var(--border);
+      background:rgba(11,16,23,.92);position:sticky;top:0;z-index:10;
     }
-    header h1 { font-size: 1.25rem; color: #4da3ff; }
-    header p { color: var(--muted); font-size: 0.85rem; }
-    main { max-width: 1000px; margin: 0 auto; padding: 12px 10px 50px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 14px; margin-bottom: 16px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    header h1{font-size:1.2rem;color:#4da3ff}
+    header p{font-size:.82rem;color:var(--muted)}
+    main{max-width:1000px;margin:0 auto;padding:12px 10px 50px}
+    .card{
+      background:var(--card);border:1px solid var(--border);
+      border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);
     }
-    .demo-wrap {
-      position: relative; border-radius: 14px; overflow: hidden;
-      background: #070b10; border: 1px solid var(--border);
+    .wrap{position:relative;border-radius:14px;overflow:hidden;background:#070b10;border:1px solid var(--border)}
+    canvas{width:100%;display:block;height:auto}
+    .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    button,label.btn{
+      cursor:pointer;border:none;border-radius:10px;padding:10px 14px;
+      font-weight:700;font-size:.85rem;color:#fff;background:var(--blue);
+      display:inline-flex;align-items:center;gap:6px;
     }
-    canvas { width: 100%; display: block; height: auto; }
-    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    button, label.btn {
-      cursor: pointer; border: none; border-radius: 10px; padding: 9px 14px;
-      font-weight: 600; font-size: 0.85rem; color: #fff; background: var(--blue);
-      display: inline-flex; align-items: center; gap: 5px;
+    button.green{background:#1f9d55}
+    button.red{background:#c53030}
+    button.secondary{background:#263649;color:var(--text)}
+    .stats{
+      display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+      gap:8px;margin-top:12px;
     }
-    button.secondary { background: #263649; color: var(--text); }
-    button.green { background: #1f9d55; }
-    button.red { background: #c53030; }
-    .stats {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-      gap: 8px; margin-top: 12px;
+    .stat{
+      background:#0e151f;border:1px solid var(--border);
+      border-radius:12px;padding:10px;text-align:center;
     }
-    .stat {
-      background: #0e151f; border: 1px solid var(--border);
-      border-radius: 12px; padding: 10px; text-align: center;
-    }
-    .stat b { display: block; font-size: 1.25rem; }
-    .stat span { font-size: 0.78rem; color: var(--muted); }
-    .pill {
-      display: inline-block; font-size: 0.78rem; padding: 4px 10px;
-      border-radius: 999px; background: #1b2a3d; color: #8be9fd; margin-bottom: 8px;
+    .stat b{display:block;font-size:1.25rem}
+    .stat span{font-size:.78rem;color:var(--muted)}
+    .pill{
+      display:inline-block;font-size:.78rem;padding:4px 10px;
+      border-radius:999px;background:#1b2a3d;color:#8be9fd;margin-bottom:8px;
     }
   </style>
 </head>
 <body>
 
 <header>
-  <h1>نظام مراقبة الموظفين بالذكاء الاصطناعي 🧠📷</h1>
-  <p>بث كاميرا مستمر + تتبع حقيقي للأشخاص والهاتف (يعمل مع كاميرا متحركة/ثابتة)</p>
+  <h1>كاميرا مراقبة مستمرة بالذكاء الاصطناعي 🧠📹</h1>
+  <p>بث مباشر مستمر • تتبع الأشخاص والهاتف لحظياً • WORKING / PHONE_USAGE / ABSENT</p>
 </header>
 
 <main>
   <section class="card">
-    <div class="pill" id="modelStatus">⏳ جاري تحميل نموذج الذكاء الاصطناعي...</div>
+    <div class="pill" id="modelStatus">⏳ جاري تحميل نموذج الكشف المستمر...</div>
 
-    <div class="demo-wrap">
+    <div class="wrap">
       <canvas id="monitorCanvas" width="960" height="540"></canvas>
     </div>
 
     <div class="controls">
-      <button id="camBtn" class="green">📷 تشغيل الكاميرا المستمرة</button>
+      <button id="camBtn" class="green">📹 تشغيل المراقبة المستمرة (الكاميرا الأمامية نحو المكتب)</button>
       <button id="switchCamBtn" class="secondary">🔄 تبديل الكاميرا</button>
-      <button id="modeBtn" class="secondary">🎯 الوضع: تتبع حر تلقائي</button>
-      <button id="stopCamBtn" class="red">⏹ إيقاف الكاميرا</button>
-      <label class="btn" for="videoInput">🎬 رفع فيديو</label>
+      <button id="modeBtn" class="secondary">🎯 الوضع: مراقبة حرة مستمرة</button>
+      <button id="stopCamBtn" class="red">⏹ إيقاف المراقبة</button>
+      <label class="btn" for="videoInput">🎬 تحليل فيديو مسجل</label>
       <input id="videoInput" type="file" accept="video/*" style="display:none" />
     </div>
 
@@ -90,7 +86,7 @@
       <div class="stat"><b id="statWorking" style="color:var(--green)">0</b><span>يعمل (WORKING)</span></div>
       <div class="stat"><b id="statAbsent" style="color:var(--red)">0</b><span>غائب (ABSENT)</span></div>
       <div class="stat"><b id="statPhone" style="color:var(--amber)">0</b><span>استخدام الهاتف</span></div>
-      <div class="stat"><b id="statTime" style="color:#7cc0ff">000.0s</b><span>زمن البث</span></div>
+      <div class="stat"><b id="statTime" style="color:#7cc0ff">000.0s</b><span>زمن المراقبة</span></div>
     </div>
     <video id="videoEl" playsinline muted autoplay style="display:none;"></video>
   </section>
@@ -104,268 +100,279 @@ const modelStatus = document.getElementById("modelStatus");
 
 let model = null;
 let currentStream = null;
-let usingVideo = false;
-let facingMode = "environment";
-let officeMode = false;
+let watching = false;
+let facingMode = "environment"; // الكاميرا الخلفية/الأمامية للمكتب
+let officeDesksMode = false;
 let startTime = performance.now();
 let lastDetectTime = 0;
 let detections = [];
-let phoneStartMap = {};
+
+// متتبع بسيط للحفاظ على نفس المعرّف لكل شخص أثناء الحركة
+let tracks = [];
+let nextTrackId = 1;
+let phoneSince = {};
 
 const officeDesks = [
-  { id: 1, name: "ID 1", x: 120, y: 150, w: 140, h: 210 },
-  { id: 2, name: "ID 2", x: 290, y: 120, w: 140, h: 190 },
-  { id: 3, name: "ID 3", x: 460, y: 160, w: 140, h: 210 },
-  { id: 4, name: "ID 4", x: 620, y: 190, w: 145, h: 195 },
-  { id: 5, name: "ID 5", x: 720, y: 310, w: 140, h: 175 },
-  { id: 6, name: "ID 6", x: 170, y: 340, w: 145, h: 175 }
+  {id:1,name:"ID 1",x:110,y:150,w:140,h:210},
+  {id:2,name:"ID 2",x:280,y:120,w:140,h:190},
+  {id:3,name:"ID 3",x:450,y:160,w:140,h:210},
+  {id:4,name:"ID 4",x:610,y:190,w:145,h:195},
+  {id:5,name:"ID 5",x:720,y:310,w:140,h:175},
+  {id:6,name:"ID 6",x:160,y:340,w:145,h:175}
 ];
 
-async function loadModel() {
-  try {
-    model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
-    modelStatus.textContent = "✅ نموذج الكشف جاهز — اضغط تشغيل الكاميرا المستمرة";
+async function loadModel(){
+  try{
+    model = await cocoSsd.load({base:"lite_mobilenet_v2"});
+    modelStatus.textContent = "✅ نموذج المراقبة المستمرة جاهز — اضغط تشغيل المراقبة المستمرة";
     modelStatus.style.color = "#2ee66b";
-  } catch (e) {
-    modelStatus.textContent = "⚠️ فشل تحميل النموذج، تحقق من الإنترنت";
+  }catch(e){
+    modelStatus.textContent = "⚠️ فشل تحميل النموذج، تحقق من الاتصال";
     modelStatus.style.color = "#ff3b4e";
   }
 }
 loadModel();
 
-function drawBackground() {
-  const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  g.addColorStop(0, "#1c2836"); g.addColorStop(1, "#121922");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+function drawIdle(){
+  const g = ctx.createLinearGradient(0,0,0,canvas.height);
+  g.addColorStop(0,"#1c2836"); g.addColorStop(1,"#121922");
+  ctx.fillStyle = g; ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle = "#eaf2ff"; ctx.font = "bold 20px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("اضغط على 📷 تشغيل الكاميرا المستمرة لبدء المراقبة", canvas.width / 2, canvas.height / 2);
+  ctx.fillText("اضغط 📹 تشغيل المراقبة المستمرة لبدء تتبع الأشخاص لحظياً", canvas.width/2, canvas.height/2);
 }
 
-function extractObjects(videoW, videoH) {
-  const sx = canvas.width / videoW;
-  const sy = canvas.height / videoH;
-  const persons = [];
-  const phones = [];
+function iou(a,b){
+  const x1=Math.max(a.x,b.x), y1=Math.max(a.y,b.y);
+  const x2=Math.min(a.x+a.w,b.x+b.w), y2=Math.min(a.y+a.h,b.y+b.h);
+  const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1);
+  const union=a.w*a.h+b.w*b.h-inter;
+  return union>0?inter/union:0;
+}
 
-  detections.forEach(d => {
-    const [x, y, w, h] = d.bbox;
-    let x1 = x * sx, y1 = y * sy, bw = w * sx, bh = h * sy;
-    if (facingMode === "user" && videoEl.srcObject) x1 = canvas.width - (x1 + bw);
-
-    const item = { x: x1, y: y1, w: bw, h: bh, score: d.score };
-    if (d.class === "person") persons.push(item);
-    if (d.class === "cell phone" || d.class === "remote") phones.push(item);
+function updateTracks(persons){
+  const used = new Set();
+  tracks.forEach(t=>{
+    let bestIdx=-1, bestIou=0.2;
+    persons.forEach((p,i)=>{
+      if(used.has(i)) return;
+      const s=iou(t,p);
+      if(s>bestIou){bestIou=s; bestIdx=i;}
+    });
+    if(bestIdx>=0){
+      t.x=persons[bestIdx].x; t.y=persons[bestIdx].y;
+      t.w=persons[bestIdx].w; t.h=persons[bestIdx].h;
+      t.missed=0; used.add(bestIdx);
+    }else{
+      t.missed=(t.missed||0)+1;
+    }
   });
-  persons.sort((a, b) => a.x - b.x);
-  return { persons, phones };
+  persons.forEach((p,i)=>{
+    if(!used.has(i)){
+      tracks.push({id:nextTrackId++, ...p, missed:0});
+    }
+  });
+  tracks = tracks.filter(t=>t.missed<10).slice(-10);
 }
 
-function drawLiveOverlay(elapsed) {
-  const vw = videoEl.videoWidth || 960;
-  const vh = videoEl.videoHeight || 540;
-  const { persons, phones } = extractObjects(vw, vh);
+function extractObjects(vw,vh){
+  const sx=canvas.width/vw, sy=canvas.height/vh;
+  const persons=[], phones=[];
+  detections.forEach(d=>{
+    const [x,y,w,h]=d.bbox;
+    let x1=x*sx, y1=y*sy, bw=w*sx, bh=h*sy;
+    if(facingMode==="user" && videoEl.srcObject) x1=canvas.width-(x1+bw);
+    const item={x:x1,y:y1,w:bw,h:bh,score:d.score};
+    if(d.class==="person") persons.push(item);
+    if(d.class==="cell phone" || d.class==="remote") phones.push(item);
+  });
+  return {persons,phones};
+}
 
-  let working = 0, absent = 0, phoneCount = 0;
-  const hudLines = [];
+function drawLive(elapsed){
+  const vw=videoEl.videoWidth||960, vh=videoEl.videoHeight||540;
+  const {persons,phones}=extractObjects(vw,vh);
+  updateTracks(persons);
 
-  if (!officeMode) {
-    persons.slice(0, 8).forEach((p, idx) => {
-      const name = `ID ${idx + 1}`;
-      const matchedPhone = phones.find(ph => {
-        const pcx = ph.x + ph.w / 2, pcy = ph.y + ph.h / 2;
-        return pcx >= p.x - p.w * 0.15 && pcx <= p.x + p.w * 1.15 &&
-               pcy >= p.y && pcy <= p.y + p.h;
+  let working=0, absent=0, phoneCount=0;
+  const hud=[];
+
+  if(!officeDesksMode){
+    tracks.slice(0,8).forEach((t,idx)=>{
+      const name=`ID ${t.id}`;
+      const matchedPhone=phones.find(ph=>{
+        const pcx=ph.x+ph.w/2, pcy=ph.y+ph.h/2;
+        return pcx>=t.x-t.w*.15 && pcx<=t.x+t.w*1.15 && pcy>=t.y && pcy<=t.y+t.h;
       });
 
-      if (matchedPhone) {
-        phoneStartMap[name] = phoneStartMap[name] || performance.now();
-      } else {
-        phoneStartMap[name] = null;
+      if(matchedPhone) phoneSince[name]=phoneSince[name]||performance.now();
+      else phoneSince[name]=null;
+
+      const dur=phoneSince[name]?(performance.now()-phoneSince[name])/1000:0;
+      const isPhone=matchedPhone && dur>=0.6;
+      const state=isPhone?"PHONE_USAGE":"WORKING";
+      const color=isPhone?"#ffb020":"#2ee66b";
+
+      if(isPhone) phoneCount++; else working++;
+
+      ctx.strokeStyle=color; ctx.lineWidth=3;
+      ctx.strokeRect(t.x,t.y,t.w,t.h);
+
+      const label=`${name} - ${state}`;
+      ctx.font="bold 13px sans-serif";
+      ctx.fillStyle=color;
+      const tw=ctx.measureText(label).width+12;
+      ctx.fillRect(t.x, Math.max(t.y-24,4), tw, 22);
+      ctx.fillStyle="#fff"; ctx.textAlign="left";
+      ctx.fillText(label, t.x+6, Math.max(t.y-8,20));
+
+      if(matchedPhone){
+        ctx.strokeStyle="#00e5ff"; ctx.lineWidth=2;
+        ctx.strokeRect(matchedPhone.x,matchedPhone.y,matchedPhone.w,matchedPhone.h);
+        ctx.fillStyle="#00e5ff";
+        ctx.fillText("PHONE", matchedPhone.x, Math.max(matchedPhone.y-6,14));
       }
-
-      const phoneDuration = phoneStartMap[name] ? (performance.now() - phoneStartMap[name]) / 1000 : 0;
-      const isPhone = matchedPhone && phoneDuration >= 0.5;
-      const state = isPhone ? "PHONE_USAGE" : "WORKING";
-      const color = isPhone ? "#ffb020" : "#2ee66b";
-
-      if (isPhone) phoneCount++; else working++;
-
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(p.x, p.y, p.w, p.h);
-
-      ctx.fillStyle = color;
-      const label = `${name} - ${state}`;
-      ctx.font = "bold 13px sans-serif";
-      const tw = ctx.measureText(label).width + 12;
-      ctx.fillRect(p.x, Math.max(p.y - 24, 4), tw, 22);
-      ctx.fillStyle = "#fff"; ctx.textAlign = "left";
-      ctx.fillText(label, p.x + 6, Math.max(p.y - 8, 20));
-
-      if (matchedPhone) {
-        ctx.strokeStyle = "#00e5ff";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(matchedPhone.x, matchedPhone.y, matchedPhone.w, matchedPhone.h);
-        ctx.fillStyle = "#00e5ff";
-        ctx.fillText("PHONE", matchedPhone.x, Math.max(matchedPhone.y - 6, 14));
-      }
-
-      hudLines.push({ name, state, isAlert: isPhone });
+      hud.push({name, state, alert:isPhone});
     });
-  } else {
-    const activePersons = persons.slice(0, 6);
-    activePersons.forEach((p, idx) => {
-      const name = `ID ${idx + 1}`;
-      const matchedPhone = phones.find(ph => {
-        const pcx = ph.x + ph.w / 2, pcy = ph.y + ph.h / 2;
-        return pcx >= p.x - p.w * 0.15 && pcx <= p.x + p.w * 1.15 &&
-               pcy >= p.y && pcy <= p.y + p.h;
+  }else{
+    const active=tracks.slice(0,6);
+    active.forEach((t,idx)=>{
+      const name=`ID ${idx+1}`;
+      const matchedPhone=phones.find(ph=>{
+        const pcx=ph.x+ph.w/2, pcy=ph.y+ph.h/2;
+        return pcx>=t.x-t.w*.15 && pcx<=t.x+t.w*1.15 && pcy>=t.y && pcy<=t.y+t.h;
       });
-      const isPhone = !!matchedPhone;
-      const state = isPhone ? "PHONE_USAGE" : "WORKING";
-      const color = isPhone ? "#ffb020" : "#2ee66b";
-      if (isPhone) phoneCount++; else working++;
+      const isPhone=!!matchedPhone;
+      const state=isPhone?"PHONE_USAGE":"WORKING";
+      const color=isPhone?"#ffb020":"#2ee66b";
+      if(isPhone) phoneCount++; else working++;
 
-      ctx.strokeStyle = color; ctx.lineWidth = 3;
-      ctx.strokeRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = color;
-      ctx.fillRect(p.x, Math.max(p.y - 22, 4), 160, 22);
-      ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
-      ctx.fillText(`${name} - ${state}`, p.x + 6, Math.max(p.y - 7, 19));
-      hudLines.push({ name, state, isAlert: isPhone });
+      ctx.strokeStyle=color; ctx.lineWidth=3;
+      ctx.strokeRect(t.x,t.y,t.w,t.h);
+      ctx.fillStyle=color; ctx.fillRect(t.x,Math.max(t.y-22,4),160,22);
+      ctx.fillStyle="#fff"; ctx.font="bold 12px sans-serif"; ctx.textAlign="left";
+      ctx.fillText(`${name} - ${state}`, t.x+6, Math.max(t.y-7,19));
+      hud.push({name, state, alert:isPhone});
     });
 
-    for (let i = activePersons.length; i < 6; i++) {
-      const d = officeDesks[i];
+    for(let i=active.length;i<6;i++){
+      const d=officeDesks[i];
       absent++;
-      ctx.strokeStyle = "#ff3b4e"; ctx.lineWidth = 2;
-      ctx.strokeRect(d.x, d.y, d.w, d.h);
-      ctx.fillStyle = "#ff3b4e";
-      ctx.fillRect(d.x, d.y - 22, 155, 22);
-      ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
-      ctx.fillText(`${d.name} - ABSENT`, d.x + 6, d.y - 7);
-      hudLines.push({ name: d.name, state: "ABSENT", isAlert: true });
+      ctx.strokeStyle="#ff3b4e"; ctx.lineWidth=2;
+      ctx.strokeRect(d.x,d.y,d.w,d.h);
+      ctx.fillStyle="#ff3b4e"; ctx.fillRect(d.x,d.y-22,155,22);
+      ctx.fillStyle="#fff"; ctx.font="bold 12px sans-serif"; ctx.textAlign="left";
+      ctx.fillText(`${d.name} - ABSENT`, d.x+6, d.y-7);
+      hud.push({name:d.name, state:"ABSENT", alert:true});
     }
   }
 
-  ctx.fillStyle = "rgba(10, 15, 22, 0.80)";
-  ctx.fillRect(12, 12, 235, 175);
-  ctx.strokeStyle = "#2a3b4f";
-  ctx.strokeRect(12, 12, 235, 175);
+  // HUD
+  ctx.fillStyle="rgba(10,15,22,.80)";
+  ctx.fillRect(12,12,235,175);
+  ctx.strokeStyle="#2a3b4f"; ctx.strokeRect(12,12,235,175);
+  ctx.fillStyle="#eaf2ff"; ctx.font="bold 12px sans-serif"; ctx.textAlign="left";
+  ctx.fillText("LIVE AI MONITORING",22,32);
+  ctx.fillStyle="#9db0c9"; ctx.font="11px monospace";
+  ctx.fillText(`t = ${elapsed.toFixed(1).padStart(6,"0")}s`,22,50);
 
-  ctx.fillStyle = "#eaf2ff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
-  ctx.fillText("AI EMPLOYEE MONITORING", 22, 32);
-  ctx.fillStyle = "#9db0c9"; ctx.font = "11px monospace";
-  ctx.fillText(`t = ${elapsed.toFixed(1).padStart(6, "0")}s`, 22, 50);
-
-  let y = 70;
-  hudLines.slice(0, 6).forEach(line => {
-    ctx.fillStyle = line.isAlert ? "#ff3b4e" : "#2ee66b";
-    ctx.beginPath(); ctx.arc(26, y - 4, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.font = "11px sans-serif";
-    ctx.fillText(`${line.name} - ${line.state}`, 38, y);
-    y += 17;
+  let y=70;
+  hud.slice(0,6).forEach(line=>{
+    ctx.fillStyle=line.alert?"#ff3b4e":"#2ee66b";
+    ctx.beginPath(); ctx.arc(26,y-4,4,0,Math.PI*2); ctx.fill();
+    ctx.font="11px sans-serif";
+    ctx.fillText(`${line.name} - ${line.state}`,38,y);
+    y+=17;
   });
+  if(hud.length===0){
+    ctx.fillStyle="#9db0c9"; ctx.font="11px sans-serif";
+    ctx.fillText("لا يوجد أشخاص أمام الكاميرا حالياً",38,74);
+  }
+  ctx.fillStyle="#eaf2ff"; ctx.font="bold 11px monospace";
+  ctx.fillText(`Working: ${working}  Alerts: ${absent+phoneCount}`,22,178);
 
-  ctx.fillStyle = "#eaf2ff"; ctx.font = "bold 11px monospace";
-  ctx.fillText(`Working: ${working}  Alerts: ${absent + phoneCount}`, 22, 178);
-
-  document.getElementById("statWorking").textContent = working;
-  document.getElementById("statAbsent").textContent = absent;
-  document.getElementById("statPhone").textContent = phoneCount;
-  document.getElementById("statTime").textContent = elapsed.toFixed(1).padStart(6, "0") + "s";
+  document.getElementById("statWorking").textContent=working;
+  document.getElementById("statAbsent").textContent=absent;
+  document.getElementById("statPhone").textContent=phoneCount;
+  document.getElementById("statTime").textContent=elapsed.toFixed(1).padStart(6,"0")+"s";
 }
 
-async function loop() {
-  const elapsed = (performance.now() - startTime) / 1000;
+async function loop(){
+  const elapsed=(performance.now()-startTime)/1000;
 
-  if (usingVideo && videoEl.readyState >= 2) {
-    if (facingMode === "user" && videoEl.srcObject) {
-      ctx.save(); ctx.scale(-1, 1);
-      ctx.drawImage(videoEl, -canvas.width, 0, canvas.width, canvas.height);
+  if(watching && videoEl.readyState>=2){
+    if(facingMode==="user" && videoEl.srcObject){
+      ctx.save(); ctx.scale(-1,1);
+      ctx.drawImage(videoEl,-canvas.width,0,canvas.width,canvas.height);
       ctx.restore();
-    } else {
-      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    }else{
+      ctx.drawImage(videoEl,0,0,canvas.width,canvas.height);
     }
 
-    const now = performance.now();
-    if (model && now - lastDetectTime > 180) {
-      lastDetectTime = now;
-      try { detections = await model.detect(videoEl); } catch (e) {}
+    const now=performance.now();
+    if(model && now-lastDetectTime>160){
+      lastDetectTime=now;
+      try{ detections=await model.detect(videoEl); }catch(e){}
     }
-    drawLiveOverlay(elapsed);
-  } else {
-    drawBackground();
+    drawLive(elapsed);
+  }else{
+    drawIdle();
   }
-
   requestAnimationFrame(loop);
 }
 loop();
 
-function stopCameraStream() {
-  if (currentStream) {
-    currentStream.getTracks().forEach(t => t.stop());
-    currentStream = null;
+function stopStream(){
+  if(currentStream){
+    currentStream.getTracks().forEach(t=>t.stop());
+    currentStream=null;
   }
+  watching=false;
 }
 
-async function startCamera(mode) {
-  try {
-    stopCameraStream();
-    facingMode = mode;
-
-    try {
-      currentStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-    } catch {
-      currentStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-    }
-
-    videoEl.src = "";
-    videoEl.srcObject = currentStream;
-    videoEl.style.display = "block";
+async function startLiveCamera(mode){
+  try{
+    stopStream();
+    facingMode=mode;
+    currentStream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:mode},width:{ideal:1280},height:{ideal:720}},
+      audio:false
+    });
+    videoEl.src="";
+    videoEl.srcObject=currentStream;
     await videoEl.play();
-    usingVideo = true;
-    startTime = performance.now();
-  } catch (err) {
-    alert("تعذر فتح الكاميرا. تأكد من منح إذن الكاميرا للمتصفح.");
+    watching=true;
+    startTime=performance.now();
+  }catch(err){
+    alert("تعذر فتح الكاميرا. اسمح للمتصفح بالوصول للكاميرا.");
   }
 }
 
-document.getElementById("camBtn").onclick = () => startCamera(facingMode);
+document.getElementById("camBtn").onclick=()=>startLiveCamera(facingMode);
 
-document.getElementById("switchCamBtn").onclick = () => {
-  facingMode = facingMode === "environment" ? "user" : "environment";
-  startCamera(facingMode);
+document.getElementById("switchCamBtn").onclick=()=>{
+  facingMode=facingMode==="environment"?"user":"environment";
+  startLiveCamera(facingMode);
 };
 
-document.getElementById("stopCamBtn").onclick = () => {
-  stopCameraStream();
-  usingVideo = false;
+document.getElementById("stopCamBtn").onclick=stopStream;
+
+document.getElementById("modeBtn").onclick=()=>{
+  officeDesksMode=!officeDesksMode;
+  document.getElementById("modeBtn").textContent=officeDesksMode
+    ?"🏢 الوضع: 6 مكاتب ثابتة"
+    :"🎯 الوضع: مراقبة حرة مستمرة";
 };
 
-document.getElementById("modeBtn").onclick = () => {
-  officeMode = !officeMode;
-  document.getElementById("modeBtn").textContent = officeMode
-    ? "🏢 الوضع: 6 مكاتب ثابتة"
-    : "🎯 الوضع: تتبع حر تلقائي";
-};
-
-document.getElementById("videoInput").addEventListener("change", (e) => {
-  stopCameraStream();
-  const file = e.target.files[0];
-  if (!file) return;
-  videoEl.srcObject = null;
-  videoEl.src = URL.createObjectURL(file);
+document.getElementById("videoInput").addEventListener("change",e=>{
+  stopStream();
+  const file=e.target.files[0];
+  if(!file) return;
+  videoEl.srcObject=null;
+  videoEl.src=URL.createObjectURL(file);
   videoEl.play();
-  usingVideo = true;
-  startTime = performance.now();
+  watching=true;
+  startTime=performance.now();
 });
 </script>
 </body>
