@@ -105,13 +105,12 @@ const modelStatus = document.getElementById("modelStatus");
 let model = null;
 let currentStream = null;
 let usingVideo = false;
-let facingMode = "environment"; // أمامية للمكتب/المشهد
-let officeMode = false; // false = تتبع حر تلقائي، true = 6 مكاتب ثابتة
+let facingMode = "environment";
+let officeMode = false;
 let startTime = performance.now();
 let lastDetectTime = 0;
 let detections = [];
 let phoneStartMap = {};
-let lastStats = { working: 0, absent: 0, phone: 0 };
 
 const officeDesks = [
   { id: 1, name: "ID 1", x: 120, y: 150, w: 140, h: 210 },
@@ -122,7 +121,6 @@ const officeDesks = [
   { id: 6, name: "ID 6", x: 170, y: 340, w: 145, h: 175 }
 ];
 
-// تحميل COCO-SSD
 async function loadModel() {
   try {
     model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
@@ -144,12 +142,9 @@ function drawBackground() {
   ctx.fillText("اضغط على 📷 تشغيل الكاميرا المستمرة لبدء المراقبة", canvas.width / 2, canvas.height / 2);
 }
 
-function getScale(videoW, videoH) {
-  return { sx: canvas.width / videoW, sy: canvas.height / videoH };
-}
-
 function extractObjects(videoW, videoH) {
-  const { sx, sy } = getScale(videoW, videoH);
+  const sx = canvas.width / videoW;
+  const sy = canvas.height / videoH;
   const persons = [];
   const phones = [];
 
@@ -175,7 +170,6 @@ function drawLiveOverlay(elapsed) {
   const hudLines = [];
 
   if (!officeMode) {
-    // وضع التتبع الحر التلقائي (يعمل مع أي كاميرا/مكتب متحرك)
     persons.slice(0, 8).forEach((p, idx) => {
       const name = `ID ${idx + 1}`;
       const matchedPhone = phones.find(ph => {
@@ -219,12 +213,7 @@ function drawLiveOverlay(elapsed) {
 
       hudLines.push({ name, state, isAlert: isPhone });
     });
-
-    if (persons.length === 0) {
-      absent = 0; // لا نعرض غائبين وهميين في الوضع الحر
-    }
   } else {
-    // وضع 6 مكاتب ثابتة
     const activePersons = persons.slice(0, 6);
     activePersons.forEach((p, idx) => {
       const name = `ID ${idx + 1}`;
@@ -260,7 +249,6 @@ function drawLiveOverlay(elapsed) {
     }
   }
 
-  // HUD
   ctx.fillStyle = "rgba(10, 15, 22, 0.80)";
   ctx.fillRect(12, 12, 235, 175);
   ctx.strokeStyle = "#2a3b4f";
