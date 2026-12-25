@@ -1,10 +1,9 @@
 import cv2
-import numpy as np
 import streamlit as st
 import yaml
 from streamlit_webrtc import webrtc_streamer, VideoProcessorBase, RTCConfiguration
 
-from src.zones import load_zones, box_iou
+from src.zones import load_zones
 from src.tracker import YoloTracker
 from src.state_machine import StateMachine
 from src.draw import draw_zone_status, draw_hud
@@ -24,7 +23,7 @@ tracker = load_tracker()
 mode = st.radio(
     "وضع التشغيل:",
     ["🎯 تتبع حر تلقائي (مناسب لأي كاميرا/مكان)", "🏢 مكاتب ثابتة (6 ID)"],
-    horizontal=True
+    horizontal=True,
 )
 office_mode = mode.startswith("🏢")
 
@@ -33,11 +32,13 @@ RTC_CONFIG = RTCConfiguration(
 )
 
 class LiveYoloProcessor(VideoProcessorBase):
-    def __init__(self):
+    def __init__(self, use_office_mode: bool):
         self.person_cls = int(config["classes"]["person"])
         self.phone_cls = int(config["classes"]["cell_phone"])
-        self.state_machine = StateMachine(load_zones(config), config) if office_mode else None
-        self.phone_since = {}
+        self.office_mode = use_office_mode
+        self.state_machine = (
+            StateMachine(load_zones(config), config) if use_office_mode else None
+        )
 
     def recv(self, frame):
         img = frame.to_ndarray(format="bgr24")
@@ -47,13 +48,12 @@ class LiveYoloProcessor(VideoProcessorBase):
         persons = [d for d in dets if d.cls_id == self.person_cls]
         phones = [d for d in dets if d.cls_id == self.phone_cls]
 
-        if office_mode and self.state_machine is not None:
+        if self.office_mode and self.state_machine is not None:
             statuses = self.state_machine.update(dets, frame_w=w, frame_h=h)
             for s in statuses:
                 draw_zone_status(img, s, show_phone_box=True)
             draw_hud(img, statuses, 0.0)
         else:
-            # تتبع حر تلقائي
             persons.sort(key=lambda d: d.box[0])
             for idx, p in enumerate(persons[:8]):
                 name = f"ID {idx+1}"
@@ -76,18 +76,32 @@ class LiveYoloProcessor(VideoProcessorBase):
                     cv2.rectangle(img, (fx1, fy1), (fx2, fy2), (255, 235, 0), 2)
 
                 cv2.rectangle(img, (px1, py1), (px2, py2), color, 2)
-                cv2.putText(img, label, (px1, max(py1 - 8, 18)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
+                cv2.putText(
+                    img,
+                    label,
+                    (px1, max(py1 - 8, 18)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    color,
+                    2,
+                )
 
         return frame.from_ndarray(img, format="bgr24")
 
 st.markdown("### 🎥 البث المباشر للكاميرا + التحليل الفوري")
+
+def make_processor():
+    return LiveYoloProcessor(office_mode)
+
 webrtc_streamer(
-    key="live-yolo-monitor",
-    mode=st.checkbox("تشغيل البث المباشر", value=True) if False else "sendrecv",
-    video_processor_factory=LiveYoloProcessor,
+    key=f"live-yolo-monitor-{'office' if office_mode else 'auto'}",
+    mode="sendrecv",
+    video_processor_factory=make_processor,
     rtc_configuration=RTC_CONFIG,
     media_stream_constraints={"video": True, "audio": False},
 )
 
-st.info("💡 إذا لم تعمل الكاميرا المباشرة على شبكة هاتف ضعيفة، استخدم صفحة GitHub Pages (`index.html`) لأنها تشغل الذكاء الاصطناعي مباشرة داخل المتصفح بدون سيرفر.")
+st.info(
+    "💡 إذا لم تعمل الكاميرا المباشرة على شبكة هاتف ضعيفة، استخدم صفحة "
+    "GitHub Pages (`index.html`) لأنها تشغل الذكاء الاصطناعي مباشرة داخل المتصفح."
+)
