@@ -1,0 +1,41 @@
+model:
+  weights: "yolov8n.pt"
+  conf_person: 0.35
+  conf_phone: 0.30
+  iou: 0.45
+  device: "cpu"
+  tracker: "bytetrack.yaml"
+
+classes:
+  person: 0
+  cell_phone: 67
+
+thresholds:
+  phone_min_seconds: 0.8
+  absent_after_seconds: 1.5
+  zone_match_iou: 0.15
+
+display:
+  show_phone_box: true
+  show_hud: true
+  window_name: "AI Employee Monitoring"
+
+desks:
+  - id: 1
+    name: "ID 1"
+    box: [0.18, 0.30, 0.34, 0.68]
+  - id: 2
+    name: "ID 2"
+    box: [0.35, 0.25, 0.50, 0.62]
+  - id: 3
+    name: "ID 3"
+    box: [0.50, 0.25, 0.64, 0.60]
+  - id: 4
+    name: "ID 4"
+    box: [0.60, 0.38, 0.74, 0.72]
+  - id: 5
+    name: "ID 5"
+    box: [0.70, 0.45, 0.84, 0.80]
+  - id: 6
+    name: "ID 6"
+    box: [0.12, 0.50, 0.28, 0.85]
