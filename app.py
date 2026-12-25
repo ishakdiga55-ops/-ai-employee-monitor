@@ -1,3 +1,5 @@
+import os
+import tempfile
 import threading
 import time
 import cv2
@@ -52,8 +54,24 @@ with tab_live:
     )
     office_mode = mode.startswith("🏢")
 
+    # إعدادات STUN + TURN لتجاوز جدار الحماية وشبكات 4G
     RTC_CONFIG = RTCConfiguration(
-        {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
+        {
+            "iceServers": [
+                {"urls": ["stun:stun.l.google.com:19302"]},
+                {"urls": ["stun:stun1.l.google.com:19302"]},
+                {"urls": ["stun:global.stun.twilio.com:3478"]},
+                {
+                    "urls": [
+                        "turn:openrelay.metered.ca:80",
+                        "turn:openrelay.metered.ca:443",
+                        "turns:openrelay.metered.ca:443",
+                    ],
+                    "username": "openrelayproject",
+                    "credential": "openrelayproject",
+                },
+            ]
+        }
     )
 
     class LiveYoloProcessor(VideoProcessorBase):
@@ -130,17 +148,17 @@ with tab_live:
             media_stream_constraints={"video": True, "audio": False},
         )
         st.info(
-            "💡 إذا لم يبدأ البث على شبكة الهاتف (4G)، استخدم تبويب (📸 التقاط صورة) "
-            "أو صفحة GitHub Pages (`index.html`)."
+            "💡 إذا استمر تعذر الاتصال على شبكة 4G، جرّب Wi-Fi أو استخدم تبويب "
+            "(📸 التقاط صورة بالهاتف) أو صفحة GitHub Pages (`index.html`)."
         )
     else:
-        st.warning("⚠️ مكتبة streamlit-webrtc غير مثبتة أو غير متوافقة مع البيئة الحالية.")
+        st.warning("⚠️ مكتبة streamlit-webrtc غير مثبتة أو غير متوافقة.")
 
 
 def process_image_array(frame_bgr):
-    h, w = frame_bgr.shape[:2]
     with track_lock:
         dets = tracker.track(frame_bgr)
+
     person_cls = int(config["classes"]["person"])
     phone_cls = int(config["classes"]["cell_phone"])
     persons = [d for d in dets if d.cls_id == person_cls]
@@ -151,6 +169,7 @@ def process_image_array(frame_bgr):
     for idx, p in enumerate(persons[:8]):
         name = f"ID {idx + 1}"
         px1, py1, px2, py2 = map(int, p.box)
+
         matched_phone = None
         for ph in phones:
             pcx = (ph.box[0] + ph.box[2]) / 2.0
@@ -204,9 +223,6 @@ with tab_video:
         "ارفع فيديو للتحليل", type=["mp4", "avi", "mov"]
     )
     if video_file is not None and st.button("🚀 بدء تحليل الفيديو"):
-        import os
-        import tempfile
-
         tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
         tfile.write(video_file.read())
         tfile.close()
